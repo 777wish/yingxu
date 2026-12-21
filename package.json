@@ -1,0 +1,20 @@
+{
+  "name": "yingxu-installer",
+  "version": "5.7.0",
+  "private": true,
+  "description": "Install Yingxu for the current Windows user and check its Agent CLI.",
+  "os": [
+    "win32"
+  ],
+  "bin": {
+    "yingxu-install": "deploy.cjs"
+  },
+  "files": [
+    "deploy.cjs",
+    "installer/Setup.cs",
+    "INSTALL.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

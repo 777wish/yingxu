@@ -47,3 +47,19 @@ $out = New-Item -ItemType Directory -Force -Path .\build\login
 ```
 
 编译后的辅助程序需与同一版本的 WebView2 DLL 一起使用。不要将账号、令牌、浏览器用户目录或任务数据加入发布包。
+
+## 当前用户安装器
+
+从仓库根目录构建。更新版本时依次更新安装器内的 ZIP 与文件校验值、发布安装器、同步 `deploy.cjs` 和 `INSTALL.md` 的安装器校验值。
+
+```powershell
+$out = New-Item -ItemType Directory -Force -Path .\build\installer
+$exe = Join-Path $out.FullName 'Yingxu-Setup-5.7.0.exe'
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:exe /optimize+ /codepage:65001 `
+  /reference:System.IO.Compression.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll `
+  "/win32icon:$PWD\source\yingxu.ico" "/out:$exe" "$PWD\installer\Setup.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+& $exe --sandbox "$($out.FullName)\test-profile"
+```
+
+隔离测试会将应用、快捷方式和技能写入指定测试目录。使用 `--archive` 传入已下载的官方完整包可离线测试。重复执行应返回 `verified`，校验不一致时应保留用户修改的文件并返回非零退出码。
