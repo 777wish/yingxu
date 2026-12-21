@@ -1,0 +1,7 @@
+interface:
+  display_name: "映序剪辑助手"
+  short_description: "通过映序核对剪映工程、拆分时间线、超分回套，主动排查并修复故障"
+  brand_color: "#187B72"
+  default_prompt: "请用 $yingxu-agent 检查映序当前项目，主动修复能核实的故障并复验，不新增扣费。"
+policy:
+  allow_implicit_invocation: true
