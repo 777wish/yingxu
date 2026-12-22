@@ -52,19 +52,26 @@ def project_rows(p,meta):
     refs={}
     active={} if meta.get('_tabs') else live_targets(meta,refs)
     views=tc.contexts(meta) if meta.get('_tabs') else draft_links.contexts(meta,refs)
+    folders={};archives={};saved_by_path={}
     for original in meta["rows"]:
         paths=active.get(original["name"],set())
         obj=dict(original) if '_line' in original else dict(original,target=str(next(iter(paths))) if len(paths)==1 else "")
-        linked=flow.source_folder(views.get(obj['ep']),obj['ep'])
+        e=obj['ep']
+        if e not in folders:folders[e]=flow.source_folder(views.get(e),e)
+        linked=folders[e]
         if linked:
             obj['_draft']=str(linked)
             obj.setdefault('_index_target',original.get('target',''))
         if len(paths)>1:obj["note"]="工程记录了同名的多个位置，请指定实际工作目录。"
-        e=obj["ep"];f=studio.archive_dir(p,e,[obj])/obj["name"]
-        bucket=studio.archive_dir(p,e,[obj],True)
+        storage=(obj.get('_store_ep',e),obj.get('_archive_ep'),obj['name'])
+        if storage not in archives:
+            archives[storage]=(studio.archive_dir(p,e,[obj])/obj["name"],studio.archive_dir(p,e,[obj],True))
+        f,bucket=archives[storage]
         if bucket not in sets:sets[bucket]=read_dir(bucket,meta.get('suffix',''),True)
         files=sets[bucket].get(key(f),[])
-        status,saved=result_index.find(index,f,obj,verify=False)
+        tag=f,obj.get('archive')
+        if tag not in saved_by_path:saved_by_path[tag]=result_index.find(index,f,obj,verify=False)
+        status,saved=saved_by_path[tag]
         if saved and (not files or files==[saved]):
             files=[saved];obj['_saved']=True
         elif not files and status:obj['_remote']=status

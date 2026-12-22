@@ -77,7 +77,7 @@ def table_rows(items,table,price=None,check=False):
             item.setFlags(Qt.ItemIsEnabled|Qt.ItemIsSelectable)
             if x.eligible():
                 item.setFlags(item.flags()|Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Checked if x.evidence.startswith(("时间线已确认","导出","轨道","多条时间线共用","核实后另存")) or x.status=="可回套" else Qt.Unchecked)
+                item.setCheckState(Qt.Checked if x.evidence.startswith(("时间线已确认","导出","轨道","剪映外链","剪映副本","多条时间线共用","核实后另存")) or x.status=="可回套" else Qt.Unchecked)
             table.setItem(i,0,item)
         location=draft_name(x.folder) if x.folder else (x.clip.kind if x.clip else '—')
         if x.replacement and not x.folder:location=x.target.parent.name or str(x.target.parent)
@@ -98,7 +98,7 @@ class Select(Dialog):
         self.l.addWidget(label("核对本次范围",WHITE,19,True))
         stats=Counter(x.status for x in items)
         self.sub("    ·    ".join(f"{k} {n}" for k,n in stats.items()))
-        self.sub("「导出外链」指剪映导出时实际读取的工程外文件。选中一行可查看完整路径。需核对、已回套和未上时间线的条目会跳过。")
+        self.sub("「剪映外链」和「导出外链」是剪映实际读取的外部文件。选中一行可查看路径。未确认、已回套的条目不会扣费。")
         tools,l=box(gap=8)
         self.all_btn=btn("全选素材","checklist",lambda:self.choose('全部'),"soft","全选可处理素材，保留需核对项")
         l.addWidget(self.all_btn)
@@ -243,6 +243,7 @@ class Manager(QObject):
         self.path=checkpoint or resume_queue.location()/(uuid.uuid4().hex+'.batch')
         self.save_issue=''
         self.tray=None;self.stop_requested=False
+        self.pending_review=None
         if not self.persist():self.run.paused=True
         self.timer.start()
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -311,7 +312,7 @@ class Manager(QObject):
         if hasattr(self.m,"update_state"):self.m.update_state()
         if self.tray:self.tray.setToolTip(short[:100])
     def tick(self):
-        if self.done or self.job or self.exiting or self.run.paused or self.m.busy:return
+        if self.done or self.job or self.exiting or self.run.paused or (self.m.busy and not self.run.hold_writes):return
         self.job=ui.Worker(self,self.run.pump)
         self.job.status.connect(self.progress);self.job.finished.connect(self.finished);self.job.start()
     def finished(self):
@@ -344,6 +345,11 @@ class Manager(QObject):
             elif not self.run.room():msg+=f'    ·    已达自定义上限 {self.run.cloud_limit} 条，空出名额后自动补交'
             elif self.run.can_feed():QTimer.singleShot(100,self.tick)
         self.progress(msg)
+        if self.done and self.pending_review and not self.stop_requested:
+            action,self.pending_review=self.pending_review,None
+            QTimer.singleShot(0,action)
+        elif not self.done and not self.run.paused and self.run.quick_poll and not self.run.wait_reason:
+            QTimer.singleShot(0,self.tick)
         if self.done and self.tray:
             self.tray.showMessage("映序",msg,QSystemTrayIcon.Information,5000)
             if self.m.isVisible():self.tray.hide()
@@ -473,7 +479,7 @@ def scan_selected(main,eps,p,*,auto=None,only_pending=False,local_selection=None
     wanted={(r.ep,r.name) for r in rows if r.state==bench.MISSING and bench.actionable(r)}
     if only_pending and not wanted:
         return warn(main,'没有待超分原片','所选集数的素材状态已变化，请刷新后重试。')
-    def found(items):
+    def found(items,after_launch=None):
         if not items:
             return warn(main,'未发现可处理的原片','所选时间线没有已确认的可见视频。未上传、未扣费。')
         if local_selection is not None:
@@ -489,12 +495,24 @@ def scan_selected(main,eps,p,*,auto=None,only_pending=False,local_selection=None
             if not gate.exec():return
             book=Jobs(gate.api);account=gate.account
         def end(_):
-            if not review(main,selection,book,p,account,auto=auto) and book:book.api.close()
+            if review(main,selection,book,p,account,auto=auto):
+                if after_launch:after_launch(main.queue)
+            elif book:book.api.close()
         main.job("检查重复素材与历史记录",lambda:flow.plan(selection,book,p,print),end)
-    probe_rows=[r for r in rows if not only_pending or (r.ep,r.name) in wanted]
+    probe_rows=[r for r in rows if not only_pending or (r.ep,r.name) in wanted or r.obj.get('_pool')]
     project,views=main.folder,main.draft_views
-    def inventory(failures):
-        result=flow.inventory(project,views,rows,eps,print,p,save_only=auto is False)
+    def inventory(failures,scope=None):
+        selected=eps if scope is None else scope
+        current,contexts=rows,views
+        if local_selection is None and any(r.obj.get('_evidence')=='unavailable' for r in rows):
+            import studio,timeline_catalog as tc
+            from material_rows import project_rows
+            fresh=tc.project(studio.load_project(project),receipts=True,history_root=project)
+            updated,contexts=project_rows(project,fresh)
+            current=[r for r in updated if r.ep in eps]
+            if only_pending:
+                wanted.update(r.uid for r in current if r.obj.get('_proven') and r.state==bench.MISSING)
+        result=flow.inventory(project,contexts,current,selected,print,p,save_only=auto is False)
         for e,reason in failures.items():
             if not any(x.ep==e for x in result):
                 from timeline_catalog import display
@@ -502,10 +520,15 @@ def scan_selected(main,eps,p,*,auto=None,only_pending=False,local_selection=None
         for x in result:
             if x.ep in failures and x.status=='需核对':x.detail=failures[x.ep]
         return result
-    checked_scan(main,probe_rows,views,inventory,found,verify=auto is not False or
+    def early(pending,begin):
+        def first(result):
+            if not any(x.eligible() and x.clip for x in result):return begin()
+            found(result,after_launch=begin)
+        main.job('核对已确认的时间线',lambda:inventory({},eps-pending),first)
+    checked_scan(main,probe_rows,views,inventory,found,early=early if local_selection is None else None,verify=auto is not False or
                  any(r.obj.get('_evidence') in ('backup','unavailable') for r in probe_rows))
 
-def checked_scan(main,rows,views,inventory,found,*,verify=True):
+def checked_scan(main,rows,views,inventory,found,*,verify=True,early=None):
     import actual_refs as refs,threading,draft_render as dr
     if verify and (getattr(main,'preparing',False) or getattr(main,'render_wait',None)):
         return warn(main,'预览正在运行','请等待预览任务结束，再核验剪映引用。')
@@ -519,17 +542,25 @@ def checked_scan(main,rows,views,inventory,found,*,verify=True):
                 if not group:continue
                 try:todo=refs.needs_probe(folder,ep,group)
                 except (OSError,ValueError):continue
-                if todo:batches.append((folder,ep,todo))
+                if todo:batches.append((folder,ep,group))
         return batches
     def start(batches):
         if not batches:return main.job("核对素材与剪映引用",lambda:inventory({}),found)
         d=Dialog(main,"核验剪映实际引用",560)
         d.l.addWidget(label(f"{len(batches)} 条时间线需要后台核验",WHITE,19,True))
         from timeline_catalog import display
-        d.sub("、".join(display(main,ep) for _,ep,_ in batches)+" 的轨道路径无法直接读取。映序会依次导出临时副本，核对剪映实际读取的文件。")
+        d.sub("、".join(display(main,ep) for _,ep,_ in batches)+" 的轨道路径无法直接读取。映序会逐条核验临时副本，补齐剪映实际读取的原片。")
         d.sub("请先保存并退出剪映。核验期间请保持剪映关闭。临时视频只在本机缓存，结束后清理临时工程。")
-        d.sub("此步不替换、不上传、不扣费。下一步可核对实际路径，确认后才会备份并替换。")
+        d.sub("本地核验免费。提交前可核对素材、实际路径和费用，替换前会备份原片。")
+        pending={e for _,e,_ in batches}
+        mixed=bool(early and any(r.ep and r.ep not in pending and not r.obj.get('_pool') and
+                                not r.b for r in rows))
+        parallel=QCheckBox('优先提交已确认的集数，同时核验其余集数') if mixed else None
+        if parallel:
+            d.l.addWidget(parallel)
+            d.sub('可先确认第一批费用。核验时只上传、下载已授权的素材，核验结束后再写回。新增素材在第一批完成后单独确认。')
         d.footer("开始核验")
+        if parallel:parallel.toggled.connect(lambda v:d.ok.setText('核对第一批' if v else '开始核验'))
         if not d.exec():return
         stop=threading.Event()
         def run():
@@ -540,14 +571,43 @@ def checked_scan(main,rows,views,inventory,found,*,verify=True):
                 while dr.jy_running():
                     report("等待剪映退出，保存并退出后自动继续")
                     if stop.wait(2):return
-                try:refs.probe(folder,ep,group,report,stop)
+                try:
+                    count=refs.probe(folder,ep,group,report,stop,project=local_project)
+                    if not count and refs.proven_scope(folder,ep,[r.obj for r in group])!=set():
+                        failures[ep]='剪映未确认此时间线使用的原片，请检查是否为空或缺失。'
                 except (ValueError,OSError) as exc:
                     failures[ep]=str(exc)
                     if dr.jy_running():break
-            if not stop.is_set():return inventory(failures)
-        main.job("核验剪映实际引用",run,lambda items:found(items) if items is not None and not stop.is_set() else None)
-        cancel=btn('停止核验',None,lambda:stop.set(),'quiet')
-        cancel.clicked.connect(lambda:cancel.setText('正在停止并清理临时工程…'))
-        cancel.clicked.connect(lambda:cancel.setEnabled(False))
-        main.busy.l.addWidget(cancel)
+            if not stop.is_set():return failures if concurrent else inventory(failures)
+        concurrent=False
+        def begin(manager=None):
+            nonlocal concurrent
+            def finish(items):
+                if items is None or stop.is_set():return
+                if not manager:return found(items)
+                failures=items
+                def second():
+                    if main.folder!=local_project or main.queue is not manager or manager.stop_requested or manager.exiting:return
+                    if main.busy or main.preparing or main.render_wait:return
+                    main.job('核对其余时间线',lambda:inventory(failures,pending),found)
+                if manager.done:QTimer.singleShot(0,second)
+                else:
+                    manager.pending_review=second
+                    manager.progress('核验结束，首批完成后将核对剩余素材。')
+            if manager:
+                manager.run.hold_writes=True
+                concurrent=True
+            def resume_writes(*_):
+                manager.run.hold_writes=False
+                QTimer.singleShot(0,manager.tick)
+            main.job('后台超分中 · 核验其余时间线' if manager else '核验剪映实际引用',run,finish)
+            if manager:main.busy.finished.connect(resume_writes)
+            cancel=btn('停止核验，保留已提交任务' if manager else '停止核验',None,lambda:stop.set(),'quiet')
+            cancel.clicked.connect(lambda:cancel.setText('正在停止并清理临时工程…'))
+            cancel.clicked.connect(lambda:cancel.setEnabled(False))
+            main.busy.l.addWidget(cancel)
+        overlap=bool(parallel and parallel.isChecked())
+        if overlap:return early(pending,begin)
+        begin()
+    local_project=getattr(main,'folder',None)
     main.job("读取分集时间线",prepare,start)

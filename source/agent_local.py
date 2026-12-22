@@ -154,6 +154,9 @@ def inspect_project(a,notify):
         entry=dict(name=tab.get('title',str(ep)+'集'),episodes=tab.get('episodes',[ep]),
                    timeline=tab.get('line'),count=len(subset),basis=tab.get('state','index'),
                    states=dict(Counter(r.state for r in subset)))
+        if tab.get('_complete'):
+            entry.update(verified=sum(bool(r.obj.get('_proven')) for r in subset),
+                         empty=bool(tab.get('_empty')),pending=0)
         if a.cmd=='probe':
             folder=flow.source_folder(views.get(ep),ep)
             check(folder,'AMBIGUOUS','没有唯一的工程引用，请检查工程路径。')
@@ -162,10 +165,21 @@ def inspect_project(a,notify):
             entry['pending']=len(pending)
             if a.apply and pending:
                 require_idle()
-                entry['verified']=actual_refs.probe(folder,ep,candidates,notify,threading.Event())
+                notify('核验时间线 '+entry['name'])
+                try:
+                    entry['verified']=actual_refs.probe(folder,ep,candidates,notify,threading.Event(),project=project)
+                    if not entry['verified']:
+                        if actual_refs.proven_scope(folder,ep,[r.obj for r in candidates])==set():entry['empty']=True
+                        else:entry['error']='剪映未确认本时间线使用的候选原片。'
+                except (ValueError,OSError) as exc:
+                    if len(selection)==1 or dr.jy_running():raise
+                    entry['error']=str(exc)
+                    notify(entry['name']+' 核验未完成，继续其他时间线。'+str(exc))
         elif getattr(a,'details',False):
             entry['clips']=[dict(name=r.name,original=r.a,enhanced=r.b,status=r.state) for r in subset]
         summary.append(entry)
+    failed=[g for g in summary if g.get('error')]
+    check(not failed,'PROBE_PARTIAL','部分时间线未通过核验，已保留成功项。','核对 groups 中的 error，单独重试未通过的时间线。',groups=summary)
     return dict(project=project,drafts=meta['projects'],groups=summary,
                 files=len(list(tc.distinct(r for r in rows if not r.obj.get('_pool')))))
 

@@ -376,7 +376,9 @@ def export_window(exe,folder,job,guard,put,lineid="",before="",*,split_action=No
         first=session.wait(lambda:session.find('MainWindow_' if live else 'HomePage_'),10 if live else 40,'剪映未就绪，请检查是否有其他对话框。')
         if split_action:
             require(not live and job,'只在独立桌面处理分集副本。')
-            return split_action(session,session.open(first))
+            from probe_inputs import early_reads
+            with early_reads(session):
+                return split_action(session,session.open(first))
         if len(ui.ControlFromHandle(first).GetChildren())<=5:
             if live:verify_active()
             main=first if live else session.open(first)

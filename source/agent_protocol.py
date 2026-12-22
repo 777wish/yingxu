@@ -1,7 +1,7 @@
 """Small shared vocabulary. Neither the desktop pipe nor stdout accepts arbitrary code."""
 import hashlib,json,re
 
-VERSION='5.7.0'
+VERSION='6.0.0'
 SCHEMA='yingxu/1'
 
 class Problem(Exception):

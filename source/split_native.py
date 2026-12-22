@@ -99,6 +99,7 @@ def configure(session,main):
         require((folder/'.locked').is_file(),'临时副本未打开。')
     check(main)
     if mode in ('discover','confirm'):return observed_files(session,main,check,mode)
+    candidates=plain_json(session.job/'split.json').get('candidates',[]) if mode=='keep' and session.job else []
     session.step('剪映正在读取本条时间线的素材')
     reason='opening'
     def ready():
@@ -116,11 +117,38 @@ def configure(session,main):
     try:initial,ids=session.wait(ready,16,'split:not-ready')
     except ValueError as e:
         if str(e)!='split:not-ready':raise
+        if candidates and reason=='media' and not media_ids(folder) and not sp.media_inputs(folder):
+            doc=plain_json(folder/'common_attachment/attachment_id_mapping.json')
+            if doc.get('id_mapping',{}).get('mapping')==[]:
+                check(main)
+                session.put(empty=True,mode=mode,copied=[],observed=[])
+                return 0
         raise ValueError(state_message(reason)) from e
     time.sleep(.65)
     check(main)
     require(ready()==(initial,ids) and len(ids)==len(set(ids)),
             '剪映素材清单尚未稳定，已停止。')
+    observed=[]
+    if candidates:
+        from render_evidence import pids
+        from collections import Counter
+        require(mode=='keep' and session.pid and len(candidates)<=2048,'核验范围异常。')
+        sources=[Path(v) for v in candidates]
+        require(all(p.is_absolute() and len(p.drive)==2 and p.suffix.lower()=='.mp4' and
+                    p.resolve()==p and plain(p) for p in sources),'实际引用候选已变化。')
+        session.step('正在核对单时间线副本读取的原片路径')
+        seen=Counter()
+        early=getattr(session,'observed_sources',None)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for attempt in range(12):
+                check(main)
+                for i,owners in enumerate(pool.map(pids,sources)):
+                    if session.pid in owners:seen[i]+=1
+                if attempt>=2 and sum(max(seen[i],early[i] if early else 0)>=2 for i in range(len(sources)))==len(ids):break
+                time.sleep(.20)
+        observed=[i for i in range(len(sources)) if max(seen[i],early[i] if early else 0)>=2]
+        require(ready()==(initial,ids),'核验中素材清单发生变化。')
     files=sp.media_inputs(folder)
     if mode=='keep':
         require(not files,'出现了本地素材，请改用「复制至草稿」。')
@@ -128,7 +156,7 @@ def configure(session,main):
         time.sleep(1.2)
         check(main)
         require(ready()==(initial,ids),'生成封面时素材发生了变化。')
-        session.put(copied=ids,mode=mode)
+        session.put(copied=ids,mode=mode,observed=observed)
         return 0
     def switch(to_copy):
         check(main)
@@ -171,13 +199,13 @@ def configure(session,main):
     session.put(copied=ids,mode=mode)
     return 0
 
-def run(folder,notify,stop,mode):
+def run(folder,notify,stop,mode,*,candidates=()):
     exe=dr.find_exe()
     require(exe and not dr.jy_running() and dr.unique_title(folder),'请完全退出剪映后再复制原片。')
     token=uuid.uuid4().hex;desktop='Conform_'+token
     jobs=dr.CACHE/'jobs';jobs.mkdir(parents=True,exist_ok=True)
     job=jobs/token;job.mkdir()
-    sp.new_json(job/'split.json',dict(job=token,owner=plain_json(folder/pc.MARKER),mode=mode))
+    sp.new_json(job/'split.json',dict(job=token,owner=plain_json(folder/pc.MARKER),mode=mode,candidates=list(map(str,candidates))))
     validate_request(folder,job)
     args=[sys.executable]+([] if getattr(sys,'frozen',False) else [Path(__file__).with_name('desktop.py')])
     args+=['--render-worker',desktop,exe,folder,job]
@@ -187,7 +215,8 @@ def run(folder,notify,stop,mode):
     retry=code!=0 and (status.get('window_error') is True or status.get('error') in {
         '剪映未提供可用的导出控件，未提交超分。','剪映未能确认所选时间线，未继续操作。',
         '剪映未能打开选中工程。','剪映未就绪，请检查是否有其他对话框。',state_message('opening')})
-    require(missing or retry or code==0 and status.get('copied') and status.get('mode')==mode,status.get('error') or '剪映未完成所选导入方式，未发布新草稿。')
+    empty=bool(candidates and status.get('empty') is True and status.get('copied')==[])
+    require(missing or retry or code==0 and (status.get('copied') or empty) and status.get('mode')==mode,status.get('error') or '剪映未完成所选导入方式，未发布新草稿。')
     for _ in range(20):
         if not dr.jy_running() and not (folder/'.locked').exists():break
         time.sleep(.5)
@@ -200,6 +229,10 @@ def run(folder,notify,stop,mode):
         except OSError:pass
     if missing:raise LocalLinksMissing(RELINK)
     if retry:raise WindowUnavailable(status['error'])
+    if candidates:
+        seen=status.get('observed',[])
+        require(isinstance(seen,list) and all(type(i)==int and 0<=i<len(candidates) for i in seen),'核验结果异常。')
+        return status['copied'],{candidates[i] for i in seen}
     return status['copied']
 
 def recover_files(part,files):

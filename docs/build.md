@@ -54,7 +54,7 @@ $out = New-Item -ItemType Directory -Force -Path .\build\login
 
 ```powershell
 $out = New-Item -ItemType Directory -Force -Path .\build\installer
-$exe = Join-Path $out.FullName 'Yingxu-Setup-5.7.0.exe'
+$exe = Join-Path $out.FullName 'Yingxu-Setup-6.0.0.exe'
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:exe /optimize+ /codepage:65001 `
   /reference:System.IO.Compression.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll `
   "/win32icon:$PWD\source\yingxu.ico" "/out:$exe" "$PWD\installer\Setup.cs"

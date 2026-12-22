@@ -55,7 +55,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='映序_5.7.0_Windows_x64',
+    name='映序_6.0.0_Windows_x64',
     version=str(source/'version.txt'),
     debug=False,
     bootloader_ignore_signals=False,

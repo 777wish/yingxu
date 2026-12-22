@@ -39,8 +39,9 @@ def candidate_profile(p,hi):
     return (0<w<W and 0<h<H and abs(t-T)<.1 and (not n or not N or n==N))
 
 def stable_digest(p):
+    from scan_fast import fingerprint
     mark=stamp(p)
-    value=digest(p)
+    value=fingerprint(p,digest)
     require(mark==stamp(p),"检查期间素材发生变化")
     return value,mark
 

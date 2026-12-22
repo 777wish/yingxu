@@ -1,6 +1,6 @@
 {
   "name": "yingxu-installer",
-  "version": "5.7.0",
+  "version": "6.0.0",
   "private": true,
   "description": "Install Yingxu for the current Windows user and check its Agent CLI.",
   "os": [

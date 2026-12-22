@@ -15,8 +15,8 @@ npx.cmd --yes https://codeload.github.com/777wish/yingxu/tar.gz/refs/heads/main
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $url = 'https://github.com/777wish/yingxu/releases/download/v5.7.0/Yingxu-Setup-5.7.0.exe'
-    $sha = '19145f34785b31ddbdeb67bc102c9e9a9da13b850d92df8d0aef12a5b43da4f7'
+    $url = 'https://github.com/777wish/yingxu/releases/download/v6.0.0/Yingxu-Setup-6.0.0.exe'
+    $sha = '028cb719b7bb454c7cb5c8b4428d9fc89bfdb9eaa35c924076314d7cfd53cae7'
     $exe = Join-Path $env:TEMP ('yingxu-' + [guid]::NewGuid().ToString('N') + '.exe')
     try {
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe
@@ -37,6 +37,6 @@ npx.cmd --yes https://codeload.github.com/777wish/yingxu/tar.gz/refs/heads/main
 - 成功条件为退出码 0、`ok=true` 和 `doctor=ok`。向用户报告版本、快捷方式和 CLI 路径。当前会话可立即按返回的 `cli` 路径操作，Codex 新会话可自动发现技能。
 - `accountVerified=false` 表示当前用户尚未有效验证剧梦账号。仅在实际使用剧梦时需要本人在窗口中验证。`jianyingDetected=false` 表示未找到可调用的剪映客户端。两者均不影响映序程序安装。部署期间不要调用超分、回套、拆分或其他写入项目的命令。
 - 网络错误时，先检查现有文件和原返回值再重试。若已有官方完整 ZIP，可直接向安装程序传入 `--archive "完整包路径"`。发现用户改过的文件或校验失败时保留原文件，禁止绕过校验、禁用防护或要求用户发送令牌。
-- 默认安装到 `%LOCALAPPDATA%\Programs\Yingxu\5.7.0`，技能放在 `%CODEX_HOME%\skills\yingxu-agent`，未设置 CODEX_HOME 时使用 `%USERPROFILE%\.codex\skills\yingxu-agent`。识别到受支持的同版本本机版时保留现有入口和归档路径。不会修改系统 PATH。
+- 默认安装到 `%LOCALAPPDATA%\Programs\Yingxu\6.0.0`，技能放在 `%CODEX_HOME%\skills\yingxu-agent`，未设置 CODEX_HOME 时使用 `%USERPROFILE%\.codex\skills\yingxu-agent`。识别到受支持的同版本本机版时保留现有入口和归档路径。不会修改系统 PATH。
 
-[安装程序源码](installer/Setup.cs) · [命令行说明](docs/cli.md) · [下载页](https://github.com/777wish/yingxu/releases/tag/v5.7.0)
+[安装程序源码](installer/Setup.cs) · [命令行说明](docs/cli.md) · [下载页](https://github.com/777wish/yingxu/releases/tag/v6.0.0)

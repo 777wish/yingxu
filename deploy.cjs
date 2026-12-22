@@ -5,8 +5,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const url = 'https://github.com/777wish/yingxu/releases/download/v5.7.0/Yingxu-Setup-5.7.0.exe';
-const digest = '19145f34785b31ddbdeb67bc102c9e9a9da13b850d92df8d0aef12a5b43da4f7';
+const url = 'https://github.com/777wish/yingxu/releases/download/v6.0.0/Yingxu-Setup-6.0.0.exe';
+const digest = '028cb719b7bb454c7cb5c8b4428d9fc89bfdb9eaa35c924076314d7cfd53cae7';
 if (process.platform !== 'win32') {
   console.error('Yingxu requires Windows x64.');
   process.exit(2);
@@ -22,7 +22,7 @@ for (let i = 0; i < args.length; i += 2) {
   opts.push(flag, path.resolve(args[i + 1]));
 }
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxu-setup-'));
-const setup = path.join(folder, 'Yingxu-Setup-5.7.0.exe');
+const setup = path.join(folder, 'Yingxu-Setup-6.0.0.exe');
 const curl = path.join(process.env.SystemRoot, 'System32', 'curl.exe');
 const options = { stdio: 'inherit', windowsHide: true, shell: false };
 try {

@@ -163,7 +163,7 @@ def bind(items,project,indexed,direct,report):
 def check_targets(x):
     clip=check_clip(x)
     b=x.replacement
-    if x.folder and b.kind in ('导出外链','导出副本','轨道外链','轨道副本'):
+    if x.folder and b.kind in ('导出外链','导出副本','轨道外链','轨道副本','剪映外链','剪映副本'):
         require(resolve(x)==b,'剪映引用或文件已变化，请重新核验。')
     require(b.paths[0]==x.target and len(b.identity)==len(b.paths) and
             (not x.manual_paths or b.paths==x.manual_paths),"替换范围已变化")
@@ -192,7 +192,7 @@ def apply(x):
     require(all(p.parent==paths[0].parent for p in paths),"同一素材的替换范围不一致")
     studio.commit({paths[0].parent:rows},True)
     require(all(stable_digest(p)[0]==x.hdsha for p in paths),'写入后文件校验失败，请核对备份。')
-    if x.folder and x.replacement.kind in ('导出外链','导出副本','轨道外链','轨道副本'):
+    if x.folder and x.replacement.kind in ('导出外链','导出副本','轨道外链','轨道副本','剪映外链','剪映副本'):
         import timeline_catalog as tc
         data=studio.load_project(x.project)
         if tc.bound(x.ep):data=tc.project(data)

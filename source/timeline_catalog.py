@@ -6,6 +6,7 @@ import project_index as pi
 from verify_media import plain,EXT,require
 from media_search import original_path,GUID
 from split_sources import enhanced
+from scan_fast import once,ordered_map,reading
 
 BASE=1<<29
 def token(v):return hashlib.sha256(str(v).encode('utf8')).hexdigest()
@@ -21,6 +22,7 @@ def labels(name):
     name=str(name or '').strip()
     return list(pi.combined(name) or ([pi.timeline_number(name)] if pi.timeline_number(name) else ()))
 
+@once
 def ordered(root):
     top=root/'Timelines'
     if not pi.entry(top) or top.resolve()!=top:return []
@@ -43,6 +45,7 @@ def ordered(root):
         if tid in live:out.append(live.pop(tid))
     return out+list(live.values())
 
+@once
 def find(root,e):
     if not bound(e):return None
     lines=[t['id'].casefold() for t in ordered(root) if handle(root,t['id'])==e]
@@ -59,6 +62,7 @@ def ids(doc,tid,strict=False):
         return set(values)
     except (TypeError,AttributeError):return
 
+@once
 def verified_document(root,tid):
     base=root/'Timelines'/tid if tid else root
     if not pi.entry(base) or base.resolve()!=base:return {},'unavailable',set()
@@ -124,7 +128,7 @@ def scan(root):
         timeline=[dict(id='',name=root.name)]
     lookup=pi.plain_json(root/'key_value.json')
     if not isinstance(lookup,dict):lookup={}
-    for line in timeline:
+    def inspect_line(line):
         tid=line['id']
         title=str(line.get('name') or '未命名时间线')
         nums=labels(title) if tid else ([pi.episode(title)] if pi.episode(title) and not re.search(r'\d\s*[-至~]\s*\d+\s*集',title) else [])
@@ -141,7 +145,8 @@ def scan(root):
             tab['state']=state
         except (OSError,KeyError,TypeError,AttributeError,ValueError,RuntimeError):
             tab.update(state='unavailable',errors=['无法核对时间线结构'])
-        yield tab
+        return tab
+    yield from ordered_map(inspect_line,timeline)
 
 def discover(projects,selected,prior,raw,origins,numbers,searcher):
     tabs=[];seen=set()
@@ -231,6 +236,7 @@ def contexts(data):
         views[tab['handle']]=Context('{title}',(ref,),ref.offline,folder)
     return views
 
+@reading
 def project(data,*,receipts=False,history_root=None):
     cat=data.get('timeline_catalog',{})
     if cat.get('schema')!=1 or not cat.get('tabs'):return data
@@ -269,6 +275,7 @@ def project(data,*,receipts=False,history_root=None):
                 for r in related:
                     if r.get('_copy_confirmed') and r['ep'] not in tab['episodes'] and r['name'] not in t['hints']:continue
                     if r['name'] not in hidden:grouped[r['name']]
+            first=len(output)
             for n,refs in grouped.items():
                 base=byname.get(n)
                 if not base:continue
@@ -301,6 +308,16 @@ def project(data,*,receipts=False,history_root=None):
                         tab['_candidates']+=1
                     elif not r.get('_copy_confirmed'):r['note']='待核验实际引用 · '+r.get('note','')
                 output.append(r)
+            if receipts and tab['state']=='unavailable' and root.is_dir():
+                from actual_refs import proven_scope
+                group=output[first:]
+                used=proven_scope(root,e,group)
+                if used is not None:
+                    tab['_complete']=True
+                    tab['_empty']=not used
+                    tab['_candidates']=0
+                    for r in group:
+                        if not r.get('_proven'):r['_pool']=True
     if not tabs:return data
     return dict(data,rows=output,_tabs=tabs)
 
@@ -315,16 +332,20 @@ def distinct(rows):
         if k not in seen:
             seen.add(k);yield r
 
+@once
+def _live_clips(root,line):
+    doc,state,_=verified_document(root,line)
+    return state,clips(root,doc)[0] if state=='live' else ()
+
 def confirm(root,row):
     """Re-read a live reference before payment and at commit. Never promote a backup."""
     line=find(root,row['ep'])
     require(line==row['_line'] and Path(row['_source'])==root,'工程或时间线已变化')
-    doc,state,_=verified_document(root,line)
+    state,values=_live_clips(root,line)
     if state!='live':
         require(row['_evidence']!='live','工程已变化，请重新读取引用。')
         return
     require(row['_evidence']=='live','时间线已更新，请重新搜索。')
-    values,_=clips(root,doc)
     got={(v['seg'],v['mid']) for v in values if v['visible'] and Path(v['path'])==Path(row['_asset'])}
     require(got and got==set(row['_segments']),'当前时间线引用发生变化，已跳过。')
 

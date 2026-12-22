@@ -10,20 +10,20 @@ using System.Web.Script.Serialization;
 using System.Reflection;
 using System.Threading;
 
-[assembly:AssemblyVersion("5.7.0.0")]
+[assembly:AssemblyVersion("6.0.0.0")]
 [assembly:AssemblyProduct("映序")]
 [assembly:AssemblyDescription("映序 · 当前用户部署与自检")]
 
 internal static class Setup {
-    const string Version = "5.7.0";
-    const string Package = "https://github.com/777wish/yingxu/releases/download/v5.7.0/Yingxu-5.7.0-Windows-x64-with-CLI.zip";
-    const string Expected = "e70e66e8f5de0b32aa626804ac9b8a8351e7fcf6adfa4f423918642b200f28e2";
-    const string Gui = "映序_5.7.0_Windows_x64.exe";
+    const string Version = "6.0.0";
+    const string Package = "https://github.com/777wish/yingxu/releases/download/v6.0.0/Yingxu-6.0.0-Windows-x64-with-CLI.zip";
+    const string Expected = "6a1e5868a69f9fa3d8e4b89fdf93cdd846c1ff824fc2b851d95b65c6c7ce092b";
+    const string Gui = "映序_6.0.0_Windows_x64.exe";
     const string Cli = "yingxu.exe";
     static readonly Dictionary<string,string> Files = new Dictionary<string,string> {
-        { Gui, "ffcda9b2b7cfdf45bbb6a3cae7ec9ba883bcdefa39c26ec60841763406296804" },
-        { Cli, "37481642d7b780e946cb373bb9ea287e2a1bf379206417fc90beb567207f7b32" },
-        { "映序 CLI 使用说明.md", "6211606704fd50eeb4a75930088398c99c8544f79007d561c61d56119ab8ae36" },
+        { Gui, "ad028569b3d2b4677f7a19cee1338bb6023f6940d00060eea4c76f97eebcfc86" },
+        { Cli, "ae8fe6df3a753f639da97d97868cbe60f4b0a45775112d5175540a0d5a580296" },
+        { "映序 CLI 使用说明.md", "7e8a003ccbb9e23546d7bcc7f9f85c7c0c0ba62d23125846788d42300c1b3bd1" },
         { "yingxu-agent/SKILL.md", "82312e348d07457e6a39c3f9c83b45b1aa15285cf6f51dce7d48e356acf0517c" },
         { "yingxu-agent/agents/openai.yaml", "7a15bc30ec81693fb440fcc7a4f5a17bf7eb531c383fcd698b618a3a1f2a5707" }
     };
@@ -141,8 +141,8 @@ internal static class Setup {
             string old=previous.TargetPath;
             // Leave a working local edition and its separate archive paths in place.
             if (String.IsNullOrEmpty((string)previous.Arguments) && Path.IsPathRooted(old)
-                && !old.StartsWith(@"\\") && Matches(old,"6209f62f088edd8190cc1b491ee1804e81bb2f77f0e511125dbe8cf52fa9ff95")
-                && Matches(Path.Combine(Path.GetDirectoryName(old),Cli),"effae23a10ba6bfdd3a41da4fc5e494bfac99a96874bb1e85082aff7e5fa7ada")) {
+                && !old.StartsWith(@"\\") && Matches(old,"c01c2d7676ebede305a97dff9e4d75b43764138ff3c83dfddbd849a6c340e73a")
+                && Matches(Path.Combine(Path.GetDirectoryName(old),Cli),"0d0499ffffbc75f9bdd695bb95ecbb1cd206235f3daae77d518443cd8f3f8d25")) {
                 local=true; dir=Path.GetDirectoryName(old); gui=old; cli=Path.Combine(dir,Cli);
             } else if (!Same(old,gui) || !String.IsNullOrEmpty((string)previous.Arguments)) {
                 link=Path.Combine(desktop,"映序 "+Version+".lnk");

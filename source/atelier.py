@@ -273,6 +273,9 @@ class Episode(QWidget):
             if copies:
                 t,color,f=f'副本已替换 {copies}/{n}',SEA if copies==n else AMBER,copies/n
                 self.tag.setToolTip('按替换记录和文件内容核对工程副本。实际播放路径需要单独核验。')
+            elif tab.get('_empty'):
+                t,color,f='空时间线',DIM,0
+                self.tag.setToolTip('剪映确认此时间线没有片段，已跳过，不会扣费。')
             elif tab['state']=='unavailable' and not any(r.obj.get('_proven') for r in rr):
                 t,color=('待核验引用' if self.items else '轨道不可读'),AMBER
             elif not n:t,color=('部分记录异常',AMBER) if tab['errors'] else ('无可见视频',DIM)

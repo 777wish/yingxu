@@ -94,7 +94,7 @@ class DraftCaption(QLabel):
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('智能超分与审片  ·  5.7.0')
+        self.setWindowTitle('智能超分与审片  ·  6.0.0')
         self.resize(1230,786);self.setMinimumSize(988,645)
         self.settings=(QSettings(str(Path(os.environ["JY_UI_TEST"]).with_suffix(".ini")),QSettings.IniFormat)
                        if os.environ.get("JY_UI_TEST") and "--check-fresh" in sys.argv else QSettings("FilmTools","ShuoConform"))

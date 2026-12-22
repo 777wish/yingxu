@@ -2,7 +2,14 @@
 
 Windows 轻量剪辑工作台，按剪映时间线整理分集素材、拆分草稿、预览成片，并支持剧梦视频超分与回套。窗口和命令行共用任务记录。
 
-**当前版本 5.7.0 · Windows x64**　[下载与版本记录](https://github.com/777wish/yingxu/releases/latest) · [CLI 使用说明](docs/cli.md) · [Agent 技能](yingxu-agent/SKILL.md)
+**当前版本 6.0.0 · Windows x64**　[下载与版本记录](https://github.com/777wish/yingxu/releases/latest) · [CLI 使用说明](docs/cli.md) · [Agent 技能](yingxu-agent/SKILL.md)
+
+## 6.0 更新
+
+- 已确认的时间线可先提交超分。其他时间线在后台核验，核验期间暂停写回。新增的付费项目单独确认。
+- 重复扫描会复用仍然有效的引用记录。影响某条时间线的剪辑、素材映射或文件发生变化时，重新核验有关引用。
+- Agent 可用 `enhance --auto-replace --verified-only` 或 `replace --verified-only` 限定处理范围。请查看返回的 `skipped`，这些条目仍需核实。
+- 下载、校验和备份替换按条处理，单条异常会单独记录。
 
 ## 交给 Agent 部署
 
@@ -16,15 +23,15 @@ Windows 轻量剪辑工作台，按剪映时间线整理分集素材、拆分草
 npx.cmd --yes https://codeload.github.com/777wish/yingxu/tar.gz/refs/heads/main
 ```
 
-没有 Node.js 也可以使用[独立安装程序](https://github.com/777wish/yingxu/releases/download/v5.7.0/Yingxu-Setup-5.7.0.exe)。[部署说明](INSTALL.md) 提供校验值、默认位置和自检方法。
+没有 Node.js 也可以使用[独立安装程序](https://github.com/777wish/yingxu/releases/download/v6.0.0/Yingxu-Setup-6.0.0.exe)。[部署说明](INSTALL.md) 提供校验值、默认位置和自检方法。
 
 ## 选择下载文件
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `Yingxu-Setup-5.7.0.exe` | 在线安装，自动核对文件、创建快捷方式、安装 CLI 和技能并自检 |
-| `Yingxu-5.7.0-Windows-x64-with-CLI.zip` | 推荐。解压后可使用映序窗口、命令行、中文说明和 Codex 技能 |
-| `Yingxu-5.7.0-Windows-x64.exe` | 单独使用映序窗口 |
+| `Yingxu-Setup-6.0.0.exe` | 在线安装，自动核对文件、创建快捷方式、安装 CLI 和技能并自检 |
+| `Yingxu-6.0.0-Windows-x64-with-CLI.zip` | 推荐。解压后可使用映序窗口、命令行、中文说明和 Codex 技能 |
+| `Yingxu-6.0.0-Windows-x64.exe` | 单独使用映序窗口 |
 | `SHA256SUMS.txt` | 对照下载文件的 SHA256 校验值 |
 
 运行发布版无需安装 Python。剪映原生操作需要本机安装剪映专业版，剧梦相关操作由每位使用者在自己的电脑上验证账号。仓库公开，无需登录 GitHub 即可下载。

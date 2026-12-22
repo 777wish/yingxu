@@ -9,6 +9,7 @@ from pair_recovery import linked_folders,stable_digest
 from verify_media import digest,plain,stamp,require,DONE,READY,EXT,MISSING
 import studio,media_access,dreama_c as c,film,swap,auto_replace,actual_refs
 import timeline_catalog as tc
+from scan_fast import reading,ordered_map
 from enhance_jobs import validate_dest,message
 
 def timeline_sources(folder,ep):
@@ -106,6 +107,9 @@ def source_folder(view,ep):
 def master_items(project,folder,ep,batch,preset,*,master=True,save_only=False,scope=()):
     active=None if tc.bound(ep) else timeline_sources(folder,ep)
     for r in batch:
+        if r.obj.get('_pool') and r.obj.get('_evidence')=='unavailable' and not plain(actual_refs.record_path(folder,r.obj)):
+            # Do not reparse the same opaque timeline for every unrelated candidate.
+            continue
         x=Item(ep,r.name,project,folder,status="需核对",from_master=master)
         x.timeline_scope=tuple(scope) if tc.bound(ep) else ()
         output=group(project,r.obj.get('_store_ep',ep),True)
@@ -116,6 +120,10 @@ def master_items(project,folder,ep,batch,preset,*,master=True,save_only=False,sc
         try:
             require(plain(r.a) and not r.obj.get("other_version"),"原片缺失或版次不一致")
             require(not r.obj.get("blocked"),"原片存在冲突，请重新搜索素材")
+            observed=None
+            if tc.bound(ep) and r.obj.get('_evidence') in ('backup','unavailable'):
+                observed=actual_refs.lookup(folder,r.obj)
+                require(observed,'未确认此时间线正在使用该文件，已跳过')
             x.sha=stable_digest(r.a)[0]
             require(x.sha==r.obj.get("archive"),"归档内容已变化，请重新搜索素材")
             proof=actual_refs.needed(folder,r.obj)
@@ -123,7 +131,7 @@ def master_items(project,folder,ep,batch,preset,*,master=True,save_only=False,sc
                 require('_line' in r.obj,'缺少时间线记录')
                 tc.confirm(folder,r.obj)
                 if r.obj['_evidence']!='live' or not r.obj.get('target'):
-                    observed=actual_refs.lookup(folder,r.obj)
+                    observed=observed or actual_refs.lookup(folder,r.obj)
                     require(observed and stable_digest(observed[1])[0] in {x.sha,stable_digest(r.b)[0] if r.b else ''},
                             '未确认此时间线正在使用该文件，已跳过')
             if proof and save_only:
@@ -140,7 +148,7 @@ def master_items(project,folder,ep,batch,preset,*,master=True,save_only=False,sc
                     x.status='未在时间线';x.detail='本集没有可见视频片段'
                     yield x
                     continue
-                observed=actual_refs.lookup(folder,r.obj)
+                observed=observed or actual_refs.lookup(folder,r.obj)
                 require(observed,'没有唯一的导出读取记录。可能未上时间线或引用已变化，本次不替换。')
                 x.evidence=observed[0]
             if r.b:
@@ -178,10 +186,22 @@ def master_items(project,folder,ep,batch,preset,*,master=True,save_only=False,sc
             x.detail=str(exc) if isinstance(exc,(ValueError,c.Issue)) else message(exc)
         yield x
 
+@reading
 def inventory(project,views,rows,eps,progress,preset="low",*,save_only=False):
     output=[]
-    for ep in dict.fromkeys([e for e in views if e in eps]+sorted(eps)):
-        batch=[r for r in rows if r.ep==ep]
+    episodes=list(dict.fromkeys([e for e in views if e in eps]+sorted(eps)))
+    batches=defaultdict(list)
+    for r in rows:batches[r.ep].append(r)
+    if len(episodes)>1 and all(tc.bound(e) and master_source(views.get(e),e) for e in episodes):
+        progress(f'并行核对 {len(episodes)} 条时间线和原片')
+        @reading
+        def inspect_tab(e):
+            return list(master_items(project,master_source(views[e],e),e,batches[e],preset,
+                                      save_only=save_only,scope=eps))
+        for result in ordered_map(inspect_tab,episodes):output.extend(result)
+        episodes=[]
+    for ep in episodes:
+        batch=batches[ep]
         folders=linked_folders(views.get(ep))
         master=master_source(views.get(ep),ep) if not folders else None
         if master:
@@ -341,6 +361,7 @@ class Run:
         self.priority=priority;self.cap=cap;self.reserved=0;self.paused=False;self.receipts={}
         self.set_limit(cloud_limit)
         self.wait_reason='';self.next_poll=time.monotonic()+20;self.last_polled={}
+        self.hold_writes=False;self.quick_poll=False;self._round=set()
         require(sum(x.price(priority) for x in self.items)<=cap,"已超过所设积分预算。")
         for x in self.items:
             approved=auto if approved_auto is None else id(x) in approved_auto
@@ -370,12 +391,20 @@ class Run:
         if x.auto and x.hd:x.detail="超分结果已保存，请核对替换状态。"+x.detail
     def complete(self,x,p):
         reuse(x,p);x.status="待回套" if x.auto else "已保存";x.detail=str(x.hd)
+    def settle(self,x,report):
+        if self.hold_writes or self.paused or x.status not in ('待回套','等待释放'):return
+        report("正在核对替换文件  ·  "+x.name)
+        try:x.status=conform(x)
+        except Exception as exc:self.fail(x,exc)
     def cycle(self,report,*,incremental=False):
         if self.paused:return
-        self.wait_reason=''
+        self.wait_reason='';self.quick_poll=False
         # First recover existing receipts. Never retry the creation of a paid task.
         remote=[x for x in self.pending() if x.status in ("增强中","跟踪原任务","恢复下载","复用结果")]
-        if incremental and remote and self.can_feed():
+        if incremental and self._round:
+            remote=[x for x in remote if id(x) in self._round]
+            self._round.clear()
+        elif incremental and remote and self.can_feed():
             now=time.monotonic()
             if now<self.next_poll:remote=[]
             else:
@@ -384,7 +413,7 @@ class Run:
         if remote:
             self.book.api.ticket.guard()
             history={r['sha']:r for r in self.book.rows() if r['state'] not in ('失败','已取消')}
-            for x in remote:
+            for index,x in enumerate(remote):
                 if self.paused:return
                 self.last_polled[id(x)]=time.monotonic()
                 try:
@@ -398,7 +427,15 @@ class Run:
                         self.book.refresh_one(r,report)
                     r=next(v for v in self.book.rows() if v['req']==r['req'])
                     require(r["state"] not in ("需核对","失败","已取消"),r['note'] or r["state"])
-                    if r["state"]=='已保存':self.complete(x,Path(r['saved'] or r['dest']))
+                    if r["state"]=='已保存':
+                        self.complete(x,Path(r['saved'] or r['dest']))
+                        if incremental:
+                            # Return to the caller to checkpoint this download and
+                            # conform before fetching the next completed video.
+                            self._round={id(z) for z in remote[index+1:]}
+                            self.quick_poll=bool(self._round)
+                            break
+                        self.settle(x,report)
                     elif r["state"]=="待确认":
                         x.retries+=1
                         require(x.retries<=3,"未找到唯一回执，不会重新扣费")
@@ -451,7 +488,6 @@ class Run:
                     first=x.source_item
                     if first.hd and first.hdsha:self.complete(x,first.hd)
                     elif first.status not in CLOUD:raise ValueError("同内容任务未通过校验。")
-                if x.status in ('待回套','等待释放'):
-                    report("正在核对替换文件  ·  "+x.name)
-                    x.status=conform(x)
+                if incremental or not any(x is r for r in remote) or x.status=='待回套':
+                    self.settle(x,report)
             except Exception as exc:self.fail(x,exc)

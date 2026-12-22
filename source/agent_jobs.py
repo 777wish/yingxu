@@ -142,6 +142,7 @@ def drive(run,path,project,wait,notify):
             if run.can_feed() and not run.wait_reason:continue
             left=deadline-time.monotonic()
             if left<=0:break
+            if getattr(run,'quick_poll',False):continue
             time.sleep(min(20,left))
     except (Exception,KeyboardInterrupt) as exc:
         info=readable_error(exc)
@@ -167,10 +168,17 @@ def execute(a,notify):
     plan=dict(project=project,mode=a.mode,auto_replace=a.auto_replace,cloud_limit=a.cloud_limit,points=cost,
               auth_ready=bool(ticket) if needs_service else None,eligible=len(selected),
               items=[item_info(x,a.mode) for x in items])
+    unverified=[x for x in items if x.status in ('需核对','待整理')]
+    partial=getattr(a,'verified_only',False)
+    if partial:
+        check(project and a.auto_replace and all(x.target and x.replacement and x.timeline_scope for x in selected),
+              'BAD_SCOPE','仅支持按时间线核验并自动替换，未提交。')
+        plan['verified_only']=True
+        plan['skipped']=[item_info(x,a.mode) for x in unverified]
     plan['plan_id']=approve(a,[plan,ledger.owner if needs_service else ''])
     if not a.apply:return plan
     check(selected,'NO_ELIGIBLE','没有可执行的素材。','检查原片、历史任务和引用。',plan=plan)
-    check(not any(x.status in ('需核对','待整理') for x in items),'REVIEW_REQUIRED',
+    check(not unverified or partial,'REVIEW_REQUIRED',
           '有素材未能核实，未提交本批。','用 inspect、repair 或 probe 核实后重新预检。',plan=plan)
     check(cost<=a.budget,'BUDGET','未授权足够积分，尚未提交。',needed=cost)
     if a.auto_replace:local.require_idle()
@@ -181,7 +189,9 @@ def execute(a,notify):
             relevant=lambda records:[(r['req'],r['state'],r['task']) for r in records if r['sha'] in {x.sha for x in selected}]
             check(relevant(current)==relevant(ledger.all),'PLAN_CHANGED','历史记录已变化，重新核对。')
         run=flow.Run(selected,book,a.mode,cost,auto=a.auto_replace,cloud_limit=a.cloud_limit)
-        return drive(run,rq.location()/(uuid.uuid4().hex+'.batch'),project,a.wait,notify)
+        result=drive(run,rq.location()/(uuid.uuid4().hex+'.batch'),project,a.wait,notify)
+        if partial:result['skipped']=plan['skipped']
+        return result
 
 def resume(a,notify):
     check(re.fullmatch('[a-f0-9]{32}',a.id),'BAD_SCOPE','无效的队列编号。')
